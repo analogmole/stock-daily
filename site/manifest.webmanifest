@@ -1,0 +1,11 @@
+{
+  "name": "주식 데일리", "short_name": "주식 데일리", "lang": "ko",
+  "description": "매일 아침과 장 마감 후에 보는 시장 요약",
+  "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#0e3d46", "theme_color": "#0e3d46",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
