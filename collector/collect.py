@@ -296,7 +296,7 @@ def yahoo(sym, rng="3y"):
 
 def fred(sid, years=3):
     start = (dt.date.today() - dt.timedelta(days=366 * years)).isoformat()
-    d = pd.read_csv(io.StringIO(get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}").text))
+    d = pd.read_csv(io.StringIO(get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}", tries=1, timeout=10).text))
     d.columns = ["d", "v"]
     d["v"] = pd.to_numeric(d["v"], errors="coerce")
     d = d.dropna()
@@ -363,9 +363,19 @@ def rates(out):
         bad.append("한국 기준금리")
         log("  실패:", bad[-1], repr(e)[:120])
     try:
-        for sid in ("DFEDTARU", "DFEDTARL"):
-            s = fred(sid, 1)
-            out["fed"][sid] = [str(s.index[-1].date()), float(s.iloc[-1])]
+        try:                                                # 뉴욕 연준 공식 자료 → 막히면 FRED
+            j = get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json").json()["refRates"][0]
+            lo, hi = float(j["targetRateFrom"]), float(j["targetRateTo"])
+            if not 0 <= lo < hi < 25:
+                raise RuntimeError("값 이상")
+            new = {"DFEDTARL": [j["effectiveDate"], lo], "DFEDTARU": [j["effectiveDate"], hi]}
+        except Exception as e:
+            log("  뉴욕 연준 실패 → FRED:", repr(e)[:100])
+            new = {}
+            for sid in ("DFEDTARU", "DFEDTARL"):
+                s = fred(sid, 1)
+                new[sid] = [str(s.index[-1].date()), float(s.iloc[-1])]
+        out["fed"].update(new)
     except Exception as e:
         bad.append("미국 기준금리")
         log("  실패:", bad[-1], repr(e)[:120])
@@ -484,11 +494,18 @@ FEEDS = [("한국경제", "https://www.hankyung.com/feed/finance", False), ("매
 KEY = {"코스피": 5, "코스닥": 5, "뉴욕증시": 6, "나스닥": 5, "S&P": 4, "증시": 3, "연준": 5, "FOMC": 6, "금리": 4, "금통위": 6, "한은": 4,
        "환율": 4, "유가": 4, "관세": 4, "반도체": 4, "삼성전자": 3, "SK하이닉스": 3, "하이닉스": 2, "엔비디아": 3, "외국인": 3, "물가": 3, "CPI": 5,
        "고용": 2, "실적": 2, "수출": 2, "급등": 2, "급락": 3, "마감": 3, "사상 최고": 3, "이란": 2, "중국": 1, "AI": 1, "2차전지": 2, "이차전지": 2, "바이오": 1}
-DROP = re.compile(r"\[(포토|부고|인사|사설|칼럼|게시판|표)\]|부고|별세|운세|분양|이벤트|무료|리딩방|추천주|클럽|수훈|매수 타이밍")
+DROP = re.compile(r"\[(포토|부고|인사|사설|칼럼|게시판|표)\]|부고|별세|운세|분양|이벤트|무료|리딩방|추천주|클럽|수훈|매수 타이밍|주요공시")
 
 
-def words(t):
-    return set(re.findall(r"[가-힣A-Za-z0-9]{2,}", t))
+def grams(t):
+    t = re.sub(r"\(종합\d?\)|[^가-힣A-Za-z0-9%]", "", t)
+    return {t[i:i + 2] for i in range(len(t) - 1)}
+
+
+def same(a, b):
+    """같은 소식을 다룬 제목인지 (두 글자씩 잘라 겹치는 비율)"""
+    x, y = grams(a), grams(b)
+    return bool(x and y) and len(x & y) / min(len(x), len(y)) >= .36
 
 
 def news(out):
@@ -506,7 +523,7 @@ def news(out):
                 except Exception:
                     continue
                 age = (now - w).total_seconds() / 3600
-                if not t or not u.startswith("https://") or DROP.search(t) or not -1 < age < 40:
+                if not t or not u.startswith("https://") or DROP.search(t) or not -1 < age < 40 or ("출발" in t and age > 6):
                     continue
                 sc = sum(v for q, v in KEY.items() if q in t)
                 if sc < (5 if strict else 2):
@@ -518,8 +535,7 @@ def news(out):
     got.sort(key=lambda x: -x[0])
     res = []
     for _, a in got:
-        w = words(a["t"])
-        if any(len(w & words(b["t"])) >= max(3, .5 * min(len(w), len(words(b["t"])))) or a["u"] == b["u"] for b in res):
+        if any(a["u"] == b["u"] or same(a["t"], b["t"]) for b in res):
             continue
         res.append(a)
         if len(res) >= 15:
