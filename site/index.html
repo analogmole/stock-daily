@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#121417);--ink:light-dark(#15181d,#f2f4f6);--mut:light-dark(#5b636e,#a3abb6);--line:light-dark(#e3e6ea,#2b3037);--soft:light-dark(#f3f5f7,#1c2025);
---up:light-dark(#d3202f,#ff6b74);--dn:light-dark(#1b5fd0,#74a8ff);--hero:#0e3d46;--hl:#cfe6e6;--buy:#ffb199;--box:light-dark(#15181d,#262c34)}
+--up:light-dark(#d3202f,#ff6b74);--dn:light-dark(#1b5fd0,#74a8ff);--hero:#0e3d46;--hi:#fff;--hl:#cfe6e6;--hb:#ffb3b3;--hp:#e0b8ff;--he:#ffffff38;--buy:#ffb199;--box:light-dark(#15181d,#262c34)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px}
@@ -37,8 +37,8 @@ h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
 <main>
 <section class="view" id="v-today">
 <style>
-.hero{background:var(--hero);color:#fff;padding:22px 0 16px}.hero h2{font-size:27px;line-height:1.28;letter-spacing:-.035em;text-wrap:balance}.hero .s{color:var(--hl);font-size:16px;margin-top:8px}
-.hero .seg{margin:16px -6px 0}.hero .seg button{color:var(--hl)}.hero .seg [aria-pressed=true]{background:#fff;color:#0e3d46}
+.hero{background:var(--hero);color:var(--hi);padding:22px 0 16px}.hero h2{font-size:27px;line-height:1.28;letter-spacing:-.035em;text-wrap:balance}.hero .s{color:var(--hl);font-size:16px;margin-top:8px}
+.hero .seg{margin:16px -6px 0}.hero .seg button{color:var(--hl)}.hero .seg [aria-pressed=true]{background:var(--hi);color:var(--hero)}
 .q{display:flex;align-items:baseline;gap:10px;margin-top:10px;flex-wrap:wrap}.q b{font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.1}.q span{font-size:17px;font-weight:700}
 .hero .up{color:#ff9d9d}.hero .dn{color:#a9cbff}
 .cv{display:block;width:100%;height:270px;margin-top:4px;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}.cv text{font:600 12px "Pretendard Variable",Pretendard,sans-serif;font-variant-numeric:tabular-nums}
@@ -47,7 +47,7 @@ h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
 .leg{display:flex;flex-wrap:wrap;margin:0 -5px}.leg button{min-height:34px;padding:0 6px;font-size:13.5px;font-weight:700}.leg button[aria-pressed=false]{opacity:.3;text-decoration:line-through}
 .inf{min-height:21px;font-size:13.5px;color:#5b636e}.inf b{color:#15181d}
 .cbox.big{position:fixed;inset:0;z-index:20;margin:0;border-radius:0;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}.cbox.big .cv{flex:1;height:auto;min-height:0;touch-action:none}
-.rule p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;line-height:1.45;padding:3px 0;color:var(--hl)}.rule b{flex:none;font-weight:700;color:#fff}.rule .b{color:#ffb3b3}.rule .p{color:#e0b8ff}
+.rule p{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;line-height:1.45;padding:3px 0;color:var(--hl)}.rule b{flex:none;font-weight:700;color:var(--hi)}.rule .b{color:var(--hb)}.rule .p{color:var(--hp)}
 .iss{list-style:none;margin:0;padding:0}.iss li{border-bottom:1px solid var(--line)}.iss a{display:block;padding:13px 0;font-weight:600;font-size:17px;line-height:1.4;text-decoration:none}.iss small{display:block;font-size:13.5px;color:var(--mut);font-weight:500;margin-top:2px}
 .grid{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--ink)}.grid div{padding:12px 0 13px;border-bottom:1px solid var(--line)}.grid div:nth-child(odd){padding-right:14px;border-right:1px solid var(--line)}.grid div:nth-child(even){padding-left:14px}
 .grid div>span{font-size:14.5px;color:var(--mut);display:flex;gap:6px;align-items:center}.grid b{display:block;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.3}.grid i{font-style:normal;font-size:14.5px;font-weight:600}
@@ -57,9 +57,23 @@ h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
 .box{background:var(--box);color:#fff;padding:18px;margin-top:22px;border-radius:6px}.box p{color:#c5ccd5;font-size:14.5px}.box h3{font-size:25px;font-weight:800;letter-spacing:-.03em;margin:2px 0 6px;display:flex;justify-content:space-between;gap:10px}.box h3 span{color:#ff8a91}.box div{font-size:16px}
 .br{display:flex;height:12px;border-radius:3px;overflow:hidden;gap:2px}.br i{display:block}.brl{display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-top:6px}
 .cal{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}.cal li{display:grid;grid-template-columns:62px 1fr auto;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);align-items:baseline}.cal time{font-weight:700}.cal small{display:block;font-size:13.5px;color:var(--mut)}.cal .d{font-size:14px;font-weight:700;color:var(--mut)}.cal .key b{font-weight:800}.cal b{font-weight:500}
-@media(min-width:960px){.hero{padding:0;background:none;color:inherit}.cols{display:grid;grid-template-columns:270px minmax(0,1fr) 320px;gap:0 32px;align-items:start}.cols .c1{order:-1}.hero .w{padding:26px;background:var(--hero);color:#fff;border-radius:6px}.cols .hd{margin-top:8px}.cols .c2 .hd,.cols .box+.hd{margin-top:26px}.cv{height:360px}.hero h2{font-size:32px}.grid{grid-template-columns:1fr}.grid div:nth-child(n){padding:10px 0;border-right:0}}
+@media(min-width:960px){.hero{padding:0;background:none;color:inherit}.cols{display:grid;grid-template-columns:270px minmax(0,1fr) 320px;gap:0 32px;align-items:start}.cols .c1{order:-1}.hero .w{padding:26px;background:var(--hero);color:var(--hi);border-radius:6px}.cols .hd{margin-top:8px}.cols .c2 .hd,.cols .box+.hd{margin-top:26px}.cv{height:360px}.hero h2{font-size:32px}.grid{grid-template-columns:1fr}.grid div:nth-child(n){padding:10px 0;border-right:0}}
 @media(max-width:959px){.cols.w{padding:0}.c1,.c3,.c2 .in{padding:0 18px}}
 </style>
+<script>
+/* 첫 화면 바탕색 : 앱을 열 때마다 다음 색으로. 색을 빼거나 더하려면 이 표만 고치면 됩니다.
+   [이름, 바탕, 큰 글씨, 작은 글씨, 밝은 바탕이면 1] */
+{
+const HUE=[['초록','#0e3d46','#ffffff','#cfe6e6'],['남색','#1c2b57','#ffffff','#d3dbf3'],['베이지','#eadfca','#2b241a','#5a4e3c',1],['와인','#5b1e33','#ffffff','#f3d3dc'],['하늘','#cfe2f0','#14283a','#3b5468',1],['보라','#3c2a63','#ffffff','#dfd5f5']];
+const K='hue',read=()=>{try{const n=parseInt(localStorage.getItem(K),10);return n>=0?n:-1}catch(_){return-1}};
+const next=()=>{const i=(read()+1)%HUE.length,[n,bg,hi,hl,lt]=HUE[i],st=document.documentElement.style;
+  try{localStorage.setItem(K,i)}catch(_){}
+  for(const[k,v]of[['hero',bg],['hi',hi],['hl',hl],['hb',lt?'#b3182a':'#ffb3b3'],['hp',lt?'#6d1fb8':'#e0b8ff'],['he',lt?'#00000026':'#ffffff38']])st.setProperty('--'+k,v);
+  document.querySelector('meta[name=theme-color]').content=bg;document.documentElement.dataset.hue=n};
+next();
+let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(hid&&Date.now()-hid>6e4)next()});   /* 1분 넘게 나갔다 오면 새로 연 것으로 */
+}
+</script>
 <div class="w cols">
   <div class="c2">
     <div class="hero"><div class="w">
