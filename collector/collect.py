@@ -101,10 +101,14 @@ def krx_files():
     return fs
 
 
+BARS = {}          # 봉차트용 시가 · 고가 · 저가 · 종가
+CHART_DAYS = 1250  # 차트에 담을 거래일 수 (약 5년, 480일선까지 그리기 위해)
+
+
 def load_index(name):
     frames = []
     y = dt.datetime.now(KST).year
-    for yy in range(y - 3, y + 1):
+    for yy in range(y - 5, y + 1):
         f = KRX_DIR / f"data/index/year_{name}/{yy}.csv"
         if f.exists():
             frames.append(pd.read_csv(f, encoding="utf-8-sig"))
@@ -114,13 +118,16 @@ def load_index(name):
         except Exception:
             pass
     d = pd.concat(frames)
-    d = d[["Date", "Close"]].copy()
-    d["Close"] = pd.to_numeric(d["Close"], errors="coerce")
-    d = d.dropna()
+    d = d[["Date", "Open", "High", "Low", "Close"]].copy()
+    for c in ("Open", "High", "Low", "Close"):
+        d[c] = pd.to_numeric(d[c], errors="coerce")
+    d = d.dropna(subset=["Close"])
     d = d[d["Close"] > 0].drop_duplicates("Date", keep="last").sort_values("Date")
     s = pd.Series(d["Close"].to_numpy(float), index=pd.to_datetime(d["Date"]))
     if len(s) < 250:
         raise RuntimeError(f"지수 자료 부족 {name}")
+    d.index = s.index
+    BARS[name] = d[["Open", "High", "Low", "Close"]]
     return s
 
 
@@ -191,7 +198,7 @@ def korea(out):
             raise RuntimeError(f"{m} 지수 날짜({ix[m].index[-1].date()})와 종목 날짜({ref.date()})가 다름")
     for sym, m, nm in (("^KS11", "KOSPI", "코스피"), ("^KQ11", "KOSDAQ", "코스닥")):
         out["cards"][sym] = card(ix[m], nm, 2)
-        out["ch"][sym] = chart(ix[m], BUY_DROP[sym])
+        out["ch"][sym] = chart(ix[m], BUY_DROP[sym], BARS[{"KOSPI": "ks11", "KOSDAQ": "kq11"}[m]])
 
     adj, vol, amt, info = k["adj"], k["vol"], k["amt"], k["info"]
     big = info[info["cap"] >= MIN_CAP].sort_values("cap", ascending=False)
@@ -268,9 +275,17 @@ def card(s, name, dec):
             "d": str(s.index[-1].date()), "y": s.index[-1].year, "ytd": rnd((last / y.iloc[-1] - 1) * 100) if len(y) else None}
 
 
-def chart(s, drop=None):
-    y = s.iloc[-250:]
-    return {"d": [t.strftime("%y%m%d") for t in y.index], "c": [rnd(v, 1) for v in y], "peak": rnd(s.max()),
+def chart(s, drop=None, bars=None):
+    y = s.iloc[-CHART_DAYS:]
+    r = {"d": [t.strftime("%y%m%d") for t in y.index], "c": [rnd(v, 1) for v in y]}
+    if bars is not None:
+        b = bars.reindex(y.index)
+        b = b.where(b > 0)
+        o = b["Open"].fillna(y)
+        h = pd.concat([b["High"], o, y], axis=1).max(axis=1)      # 고가 · 저가는 항상 몸통을 포함
+        lo = pd.concat([b["Low"], o, y], axis=1).min(axis=1)
+        r.update(o=[rnd(v, 1) for v in o], h=[rnd(v, 1) for v in h], l=[rnd(v, 1) for v in lo])
+    return {**r, "peak": rnd(s.max()),
             "pd": str(s.idxmax().date()), "from": rnd((s.iloc[-1] / s.max() - 1) * 100),
             "line": rnd(s.max() * (1 - drop), 1) if drop else None}
 
@@ -284,8 +299,11 @@ def yahoo(sym, rng="3y"):
             r = j["chart"]["result"][0]
             tz = dt.timezone(dt.timedelta(seconds=r["meta"].get("gmtoffset", 0)))
             t = [pd.Timestamp(dt.datetime.fromtimestamp(x, tz).date()) for x in r["timestamp"]]
-            s = pd.Series(r["indicators"]["quote"][0]["close"], index=t, dtype=float).dropna()
-            s = s[~s.index.duplicated(keep="last")]
+            q = r["indicators"]["quote"][0]
+            d = pd.DataFrame({"Open": q.get("open"), "High": q.get("high"), "Low": q.get("low"), "Close": q["close"]}, index=t, dtype=float)
+            d = d.dropna(subset=["Close"])
+            d = d[~d.index.duplicated(keep="last")]
+            s, BARS[sym] = d["Close"], d
             if len(s) < 30:
                 raise RuntimeError("자료 부족")
             return s
@@ -314,8 +332,9 @@ def world(out):
     bad = []
     for sym, name, dec, sid in WORLD:
         try:
+            BARS.pop(sym, None)
             try:
-                s = yahoo(sym)
+                s = yahoo(sym, "5y" if sym in ("^GSPC", "^IXIC") else "3y")
             except Exception as e:
                 if not sid:
                     raise
@@ -329,7 +348,7 @@ def world(out):
                 raise RuntimeError("값 이상")
             out["cards"][sym] = new
             if sym in ("^GSPC", "^IXIC"):
-                out["ch"][sym] = chart(s)
+                out["ch"][sym] = chart(s, None, BARS.get(sym))
             if sym == "KRW=X":
                 w = s[s.index >= s.index[-1] - pd.DateOffset(years=FX_YEARS)]
                 out["fx3"] = {"avg": rnd(w.mean(), 1), "hi": rnd(w.max()), "lo": rnd(w.min()), "from": str(w.index[0].date())}
