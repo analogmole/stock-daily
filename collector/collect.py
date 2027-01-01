@@ -4,6 +4,8 @@
   국내 전 종목 · 지수   FinanceData/fdr_krx_data_cache (거래소 시세를 날마다 올려 두는 공개 저장소)
   미국 지수 · 환율 등   야후 파이낸스  → 막히면 FRED(미 연준)
   국내 금리             한국은행 ECOS
+  코스피 PBR            거래소 정보데이터시스템 → 막히면 마지막 실측의 1주당 순자산으로 추정
+  종목 차트             최근은 거래소 자료, 그 이전은 네이버 증권 → 막히면 야후 (한 번 받은 것은 저장해 두고 다시 씀)
   테마                  네이버 증권(모바일) → 막히면 지난번 편입종목으로 계산 → 그것도 없으면 업종 순위
   뉴스                  언론사 RSS (제목 · 링크만)
 
@@ -25,8 +27,10 @@ import os
 import re
 import subprocess
 import sys
+import shutil
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +56,8 @@ VIX_LEVELS = [30, 20, 12]                    # 30 이상 공포 · 20 이하 안
 FX_YEARS = 3                                 # 환율 평균을 내는 기간(년)
 MIN_CAP = 3000                               # 상대강도에 넣을 최소 시가총액(억원)
 MIN_VALUE = 10                               # 최소 하루 평균 거래대금(억원)
+STOCK_DAYS = 1000                            # 종목 차트에 담을 거래일 수 (약 4년)
+THEMES = 20                                  # 테마 순위에 담을 개수
 SURGE = 2.0                                  # 거래량 급증 배수 (전일의 200%)
 LOOKBACK = 21
 PERIODS = {"rel3m": 63, "rel6m": 126, "rel9m": 189, "rel12m": 252}
@@ -154,7 +160,7 @@ def load_krx(files, kospi):
     if len(days) < 70:
         raise RuntimeError("거래소 시세를 읽은 날이 너무 적음")
     a = pd.concat(days)
-    piv = {c: a.pivot(index="Date", columns="Code", values=c) for c in ("Close", "ChagesRatio", "Volume", "Amount")}
+    piv = {c: a.pivot(index="Date", columns="Code", values=c) for c in ("Close", "ChagesRatio", "Volume", "Amount", "Open", "High", "Low")}
     close = piv["Close"]
     base = close / (1 + piv["ChagesRatio"] / 100)            # 거래소가 정한 그날의 기준가
     f = base / close.ffill().shift(1)                         # 전날 종가와 6% 넘게 다르면 액면분할 · 권리락
@@ -170,7 +176,7 @@ def load_krx(files, kospi):
     info["mk"] = np.where(info["Market"].str.startswith("KOSDAQ"), "KOSDAQ", info["Market"])
     ok = (info["mk"].isin(["KOSPI", "KOSDAQ"]) & info.index.str.endswith("0")
           & ~info["Name"].str.contains("스팩|기업인수목적", regex=True))
-    return {"date": piv["Close"].index[-1], "adj": adj, "vol": piv["Volume"], "amt": piv["Amount"],
+    return {"date": piv["Close"].index[-1], "adj": adj, "piv": piv, "later": later, "vol": piv["Volume"], "amt": piv["Amount"],
             "info": info[ok], "all": info}
 
 
@@ -218,7 +224,7 @@ def korea(out):
         i = ix[r["mk"]].reindex(s.index)
         if i.isna().any():
             s, i = s[i.notna()], i.dropna()
-        base = {"n": r["Name"], "k": r["mk"], "p": rnd(chg[code]), "c": float(r["Close"]), "s": spark(s)}
+        base = {"i": code, "n": r["Name"], "k": r["mk"], "p": rnd(chg[code]), "c": float(r["Close"]), "s": spark(s)}
         w, wi = s.iloc[-LOOKBACK:].to_numpy(), i.iloc[-LOOKBACK:].to_numpy()
         b, _ = ols(np.log(w))
         rs = w / wi
@@ -239,7 +245,7 @@ def korea(out):
         A = A.assign(z=.65 * A.ex.rank(pct=True) + .20 * A.r2.rank(pct=True) + .15 * A.hi.rank(pct=True)).sort_values("z", ascending=False)
     B["r"] = (B.sc.rank(pct=True) * 98 + 1).round().astype(int)
     B = B.sort_values("sc", ascending=False)
-    keep = ["n", "k", "r", "p", "c", "m3", "s"]
+    keep = ["i", "n", "k", "r", "p", "c", "m3", "s"]
     out["rsA"] = A[keep].head(20).to_dict("records") if len(A) else []
     out["rsB"] = B[keep].head(20).to_dict("records")
 
@@ -257,11 +263,11 @@ def korea(out):
         r = info.loc[c]
         o, h, lo, cl = (float(r[x]) for x in ("Open", "High", "Low", "Close"))
         tail = cl > o and lo > 0 and h / lo - 1 >= .1 and h - cl > cl - o
-        sur.append({"n": r["Name"], "k": r["mk"], "x": rnd(a / b, 1), "p": rnd(chg[c]),
+        sur.append({"i": c, "n": r["Name"], "k": r["mk"], "x": rnd(a / b, 1), "p": rnd(chg[c]),
                     "t": "윗꼬리" if tail else "양봉" if cl > o else "음봉"})
     sur.sort(key=lambda z: -z["x"])
     out["surN"], out["sur"] = len(sur), sur[:20]
-    out["big"] = [{"n": r["Name"], "c": float(r["Close"]), "p": rnd(chg[c])} for c, r in big.head(20).iterrows()]
+    out["big"] = [{"i": c, "n": r["Name"], "k": r["mk"], "c": float(r["Close"]), "p": rnd(chg[c])} for c, r in big.head(20).iterrows()]
     now = dt.datetime.now(KST)
     out["live"] = bool(ref.date() == now.date() and now.hour * 60 + now.minute < 15 * 60 + 45)
     out["ref"] = str(ref.date())
@@ -294,16 +300,171 @@ def chart(s, drop=None, bars=None):
             "line": rnd(s.max() * (1 - drop), 1) if drop else None}
 
 
+def krx_pbr():
+    """거래소가 발표한 코스피 PBR 최근 두 달 치 (한 번만 묻고, 거절되면 다시 묻지 않는다)"""
+    now = dt.datetime.now(KST)
+    r = requests.post("https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd", timeout=20,
+                      headers={**UA, "Referer": "https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd", "X-Requested-With": "XMLHttpRequest"},
+                      data={"bld": "dbms/MDC/STAT/standard/MDCSTAT00702", "indTpCd": "1", "indTpCd2": "001",
+                            "strtDd": (now - dt.timedelta(days=60)).strftime("%Y%m%d"), "endDd": now.strftime("%Y%m%d")})
+    r.raise_for_status()
+    rows = []
+    for x in r.json().get("output") or []:
+        d, c, p = str(x.get("TRD_DD", "")).replace("/", "-"), _n(x.get("CLSPRC_IDX")), _n(x.get("WT_STKPRC_NETASST_RTO"))
+        if c and p and .2 < p < 10:
+            rows.append((d, c, p))
+    if not rows:
+        raise RuntimeError("거래소 PBR 응답이 비어 있음")
+    return sorted(rows)
+
+
 def pbr(out):
-    """코스피 PBR 추정 = 코스피 ÷ 1주당 순자산(collector/pbr.json)"""
+    """코스피 PBR : 거래소 실측이 있으면 그대로, 없으면 코스피 ÷ 마지막 1주당 순자산(BPS)"""
     j = json.loads((Path(__file__).resolve().parent / "pbr.json").read_text(encoding="utf-8"))
-    b = {k: float(v) for k, v in sorted(j["bps"].items())}
-    last = float(list(b.values())[-1])
-    c = out["cards"]["^KS11"]
-    if not 500 < last < 50000:
-        raise RuntimeError("BPS 값 이상")
-    out["pbr"] = {"v": rnd(c["v"] / last), "d": c["d"], "bps": rnd(last), "line": rnd(last * STRONG_PBR), "cut": STRONG_PBR,
-                  "b": b, "ref": j.get("확인일", "")}
+    was = out.get("pbr") or {}
+    b = {k: float(v) for k, v in j["bps"].items()}
+    ref, last = j["확인일"], float(b[max(b)])
+    if was.get("ref", "") > ref:                            # 앞서 거래소에서 받은 값이 더 새것이면 이어서 쓴다
+        b.update(was["b"])
+        ref, last = was["ref"], float(was["bps"])
+    c, src = out["cards"]["^KS11"], "추정"
+    try:
+        rows = krx_pbr()
+        by = {}
+        for d, cl, p in rows:
+            by.setdefault(d[2:4] + d[5:7], []).append(cl / p)
+        new = float(np.median([cl / p for _, cl, p in rows[-5:]]))      # PBR 이 소수 둘째 자리라 닷새 중간값으로
+        if not last * .5 < new < last * 2:
+            raise RuntimeError(f"1주당 순자산이 지나치게 달라짐({last:.0f} → {new:.0f})")
+        b.update({k: rnd(np.median(v)) for k, v in by.items()})
+        ref, last = rows[-1][0], new
+        b[max(b)] = rnd(new)
+        if rows[-1][0] == c["d"]:
+            src = "거래소"
+    except Exception as e:
+        log("  거래소 PBR 실패 → 추정:", repr(e)[:160])
+    v = rows[-1][2] if src == "거래소" else c["v"] / last
+    out["pbr"] = {"v": rnd(v), "d": c["d"], "bps": rnd(last), "line": rnd(last * STRONG_PBR), "cut": STRONG_PBR,
+                  "b": dict(sorted(b.items())), "ref": ref, "src": src}
+
+
+# ===================================================================== 종목 차트 (종목마다 파일 하나, 화면에서 누를 때만 받음)
+DEAD = {}
+
+
+def hist_naver(code, mk):
+    t = get(f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count={STOCK_DAYS + 60}&requestType=0", tries=2).content.decode("euc-kr", "ignore")
+    rows = re.findall(r'data="(\d{8})\|([\d.]+)\|([\d.]+)\|([\d.]+)\|([\d.]+)\|(\d+)"', t)
+    return pd.DataFrame([[float(x) for x in r[1:]] for r in rows], index=pd.to_datetime([r[0] for r in rows]), columns=list("ohlcv"))
+
+
+def hist_yahoo(code, mk):
+    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{'KQ' if mk == 'KOSDAQ' else 'KS'}?range=5y&interval=1d", tries=2).json()
+    r = j["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    return pd.DataFrame({a: q[n] for a, n in zip("ohlcv", ("open", "high", "low", "close", "volume"))}, dtype=float,
+                        index=[pd.Timestamp(dt.datetime.fromtimestamp(x, KST).date()) for x in r["timestamp"]])
+
+
+def history(code, mk, fresh=False):
+    """오래된 시세. 저장해 둔 것이 있으면 한 달 남짓 그대로 쓴다."""
+    f = STATE / "hist" / f"{code}.csv"
+    old = None
+    if f.exists():
+        try:
+            old = pd.read_csv(f, index_col=0, parse_dates=True)
+            if not fresh and time.time() - f.stat().st_mtime < (30 + int(code[:5], 36) % 15) * 86400:
+                return old
+        except Exception:
+            old = None
+    for fn in (hist_naver, hist_yahoo):
+        if DEAD.get(fn.__name__, 0) >= 8:                    # 잇달아 막히면 그곳은 그만 묻는다
+            continue
+        try:
+            d = fn(code, mk).dropna(subset=["c"])
+            d = d[(d["c"] > 0) & ~d.index.duplicated(keep="last")].sort_index()
+            if d.empty:
+                raise RuntimeError("자료 없음")
+            DEAD[fn.__name__] = 0
+            f.parent.mkdir(parents=True, exist_ok=True)
+            d.to_csv(f)
+            time.sleep(.15)
+            return d
+        except Exception as e:
+            DEAD[fn.__name__] = DEAD.get(fn.__name__, 0) + 1
+            if DEAD[fn.__name__] in (1, 8):
+                log("  지난 시세 실패:", fn.__name__, code, repr(e)[:120])
+    return old
+
+
+def join(new, old):
+    """거래소 자료(최근) 앞에 지난 시세를 이어 붙인다. 겹치는 날의 비율로 액면분할 차이를 맞춘다."""
+    if old is None or old.empty:
+        return new, True
+    both = new.index.intersection(old.index)[:15]
+    if len(both) < 5:
+        return new, old.index[0] >= new.index[0]
+    q = new.loc[both, "c"] / old.loc[both, "c"]
+    f = float(q.median())
+    if ((q / f - 1).abs() > .03).sum() > 2:
+        return new, False
+    old = old[(old.index <= new.index[-1]) & ~old.index.isin(new.index)].copy()
+    old[list("ohlc")] *= f
+    old["v"] /= f
+    return pd.concat([old, new]).sort_index(), True
+
+
+def stock_charts(out, k):
+    if k is None:
+        raise RuntimeError("국내 시세가 없어 지난 차트를 그대로 둠")
+    need = {r["i"] for key in ("rsA", "rsB", "sur", "big") for r in out.get(key, []) if "i" in r}
+    need |= {a[2] for key in ("th", "th3") for g in out.get(key, []) for a in g["l"] if len(a) > 2}
+    need = sorted(c for c in need if c in k["adj"].columns and c in k["all"].index)
+    dst = STATE / "chart"
+    dst.mkdir(parents=True, exist_ok=True)
+
+    def one(code):
+        p, w, mk = k["piv"], k["later"][code], k["all"].at[code, "mk"]
+        d = pd.DataFrame({a: p[n][code] for a, n in zip("ohlcv", ("Open", "High", "Low", "Close", "Volume"))}).dropna(subset=["c"])
+        for a in "ohlc":
+            d[a] = d[a].where(d[a] > 0, d["c"]) * w
+        d["v"] = d["v"].fillna(0) / w
+        a, ok = join(d, history(code, mk))
+        if not ok:                                            # 저장분과 맞지 않으면 한 번 새로 받아 본다
+            a, ok = join(d, history(code, mk, True))
+        for c in "ohl":
+            a[c] = a[c].where(a[c] > 0, a["c"])
+        a["h"], a["l"] = a[list("ohlc")].max(axis=1), a[list("ohlc")].min(axis=1)
+        a = a.iloc[-STOCK_DAYS:]
+        r = {"i": code, "n": k["all"].at[code, "Name"], "k": mk, "d": [t.strftime("%y%m%d") for t in a.index]}
+        r.update({c: [int(round(x)) for x in a[c].fillna(0)] for c in "ohlcv"})
+        (dst / f"{code}.json").write_text(json.dumps(r, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+        return len(a) > len(d) or ok and len(d) < 150
+    done = []
+
+    def safe(code):
+        try:
+            return one(code)
+        except Exception as e:
+            log("  차트 실패:", code, repr(e)[:120])
+            return None
+    with ThreadPoolExecutor(4) as ex:
+        done = list(ex.map(safe, need))
+    for f in dst.glob("*.json"):
+        if f.stem not in need:
+            f.unlink()
+    good = sum(x is not None for x in done)
+    log(f"  종목 차트 {good}/{len(need)}개, 지난 시세까지 이어진 것 {sum(bool(x) for x in done)}개")
+    if good < len(need) * .8:
+        raise RuntimeError(f"{len(need)}개 중 {good}개만 만듦")
+    if sum(bool(x) for x in done) < len(need) * .6:
+        raise RuntimeError("오래된 시세를 받지 못해 최근 것만 표시")
+
+
+def publish():
+    """만들어 둔 종목 차트를 화면 폴더로. 저장소에는 올리지 않아 용량이 늘지 않는다."""
+    if (STATE / "chart").is_dir():
+        shutil.copytree(STATE / "chart", OUT.parent / "c", dirs_exist_ok=True)
 
 
 # ===================================================================== 해외 · 환율
@@ -513,17 +674,17 @@ def themes(out, k):
             p = chg[cs]
             top = p.sort_values(ascending=False).head(3)
             today.append({"n": g["n"], "p": rnd(p.mean()), "u": int((p > 0).sum()), "t": len(cs),
-                          "l": [[info.at[c, "Name"], rnd(v)] for c, v in top.items()]})
+                          "l": [[info.at[c, "Name"], rnd(v), c] for c, v in top.items()]})
         q = [c for c in cs if r3.get(c) == r3.get(c)]
         if len(q) >= 3:
             cap, v = info.loc[q, "Marcap"], r3[q]
             top = v.sort_values(ascending=False).head(3)
-            pop.append({"n": g["n"], "p": rnd((cap * v).sum() / cap.sum(), 1), "l": [[info.at[c, "Name"], rnd(x, 1)] for c, x in top.items()]})
+            pop.append({"n": g["n"], "p": rnd((cap * v).sum() / cap.sum(), 1), "l": [[info.at[c, "Name"], rnd(x, 1), c] for c, x in top.items()]})
     if len(today) < 5:
         raise RuntimeError("계산된 묶음이 너무 적음")
     today.sort(key=lambda z: -z["p"])
     pop.sort(key=lambda z: -z["p"])
-    out.update(th=today[:10], th3=pop[:10], th3d=str(adj.index[-1 - n3].date()), thd=str(k["date"].date()), thk=kind)
+    out.update(th=today[:THEMES], th3=pop[:THEMES], th3d=str(adj.index[-1 - n3].date()), thd=str(k["date"].date()), thk=kind)
 
 
 # ===================================================================== 뉴스
@@ -636,6 +797,8 @@ def main():
     run("해외 지수·환율", world)
     run("금리", rates)
     run("테마", themes, k)
+    run("종목 차트", stock_charts, k)
+    publish()
     run("뉴스", news)
     out["cal"] = SK.calendar(now.date(), out)
     run("요약", headline)
