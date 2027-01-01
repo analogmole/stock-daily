@@ -48,6 +48,9 @@ h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
 #inf{min-height:21px;font-size:13.5px;color:#5b636e}#inf b{color:#15181d}
 #cbox.big{position:fixed;inset:0;z-index:20;margin:0;border-radius:0;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}#cbox.big #chart{flex:1;height:auto;min-height:0;touch-action:none}
 .rule{border-top:1px solid #ffffff38;padding-top:10px;font-size:15px;color:var(--hl)}.rule b{color:#fff;white-space:nowrap}
+#sig{border-top:2px solid var(--ink)}.sg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-bottom:1px solid var(--line)}.sg b{font-weight:700}.sg em{font-style:normal;font-weight:800;font-size:15px;border-radius:4px;padding:2px 9px;align-self:start;background:var(--soft);color:var(--mut)}.sg em.b{background:var(--up);color:light-dark(#fff,#121417)}.sg em.p{background:#8a2be2;color:#fff}.sg small{grid-column:1/-1;font-size:14.5px;color:var(--mut);line-height:1.5}
+#strong{background:#8a2be2;color:#fff;border-radius:6px;padding:16px 18px;margin-top:20px;font-size:22px;font-weight:800;line-height:1.35}#strong small{display:block;font-size:14.5px;font-weight:500}
+#vix{display:block;width:100%;height:170px}#vix text{font:600 12px "Pretendard Variable",Pretendard,sans-serif}#vz{font-size:17px}
 .iss{list-style:none;margin:0;padding:0}.iss li{border-bottom:1px solid var(--line)}.iss a{display:block;padding:13px 0;font-weight:600;font-size:17px;line-height:1.4;text-decoration:none}.iss small{display:block;font-size:13.5px;color:var(--mut);font-weight:500;margin-top:2px}
 .grid{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--ink)}.grid div{padding:12px 0 13px;border-bottom:1px solid var(--line)}.grid div:nth-child(odd){padding-right:14px;border-right:1px solid var(--line)}.grid div:nth-child(even){padding-left:14px}
 .grid div>span{font-size:14.5px;color:var(--mut);display:flex;gap:6px;align-items:center}.grid b{display:block;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.3}.grid i{font-style:normal;font-size:14.5px;font-weight:600}
@@ -73,9 +76,9 @@ h2{font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
       </div>
       <p class="rule" id="rule"></p>
     </div></div>
-    <div class="in"><div class="hd"><h2>주요 이슈</h2><button data-go="issue">전체 보기</button></div><ul class="iss" id="iss"></ul></div>
+    <div class="in"><div id="strong" hidden></div><div class="hd"><h2>내 매매 기준</h2></div><div id="sig"></div><div class="hd"><h2>주요 이슈</h2><button data-go="issue">전체 보기</button></div><ul class="iss" id="iss"></ul></div>
   </div>
-  <div class="c1"><div class="hd"><h2>오늘의 지표</h2></div><div class="grid" id="ind"></div></div>
+  <div class="c1"><div class="hd"><h2>오늘의 지표</h2></div><div class="grid" id="ind"></div><div class="hd"><h2>공포지수 VIX</h2><b id="vz"></b></div><svg id="vix" role="img" aria-label="최근 1년 VIX 흐름과 공포, 안정 구간"></svg><p class="note" id="vn" style="margin-top:4px"></p></div>
   <div class="c3">
     <div class="hd"><h2>상대강도 상위</h2><button data-go="stock">전체 보기</button></div><div class="rows" id="rs5"></div>
     <div class="box" id="lead"></div>
@@ -124,7 +127,7 @@ const dd=s=>{const n=Math.round((day(s)-today)/864e5);return n===0?'오늘':n>0?
 const TABS=[['today','오늘','M4 11l8-7 8 7v9h-5v-6H9v6H4z'],['issue','이슈','M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4'],['stock','종목','M4 20V11M10 20V4M16 20v-7M21 20H3'],['theme','테마','M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.400l1.200-6L3.400 9.300l6-.700z'],['cal','일정','M4 6h16v14H4zM4 10.500h16M8.500 3.500v4M15.500 3.500v4']];
 $('nav').innerHTML=TABS.map(([k,n,p])=>`<button data-go="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>${n}</button>`).join('');
 const show=()=>{const k=TABS.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):'today';
-  TABS.forEach(t=>$('v-'+t[0]).hidden=t[0]!==k);document.querySelectorAll('nav button').forEach(b=>b.dataset.go===k?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0);if(k==='today'&&D)draw()};
+  TABS.forEach(t=>$('v-'+t[0]).hidden=t[0]!==k);document.querySelectorAll('nav button').forEach(b=>b.dataset.go===k?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0);if(k==='today'&&D){draw();vixdraw()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;if(location.hash.slice(1)===b.dataset.go)scrollTo({top:0,behavior:'smooth'});else location.hash=b.dataset.go});
 addEventListener('hashchange',show);
 let D=null,ix='^KS11',sk='rsB',tk='th';
@@ -146,6 +149,7 @@ function bars(){
   MA.forEach(([n])=>{let s=0;out.forEach((b,i)=>{s+=b.c;if(i>=n)s-=out[i-n].c;b['m'+n]=i>=n-1?s/n:null})});
   B=out;B.line=!has;
 }
+const pbl=t=>{const b=D.pbr.b,k=t.slice(0,4);if(b[k])return b[k]*D.pbr.cut;const q=Object.keys(b).sort();return k<q[0]?null:b[q[q.length-1]]*D.pbr.cut};
 const reset=()=>{bars();V.n=Math.min(DEF[V.per],B.length);V.end=B.length;V.sel=null};
 const fit=()=>{V.n=Math.max(Math.min(12,B.length),Math.min(B.length,V.n));V.end=Math.max(Math.min(V.n,B.length),Math.min(B.length,V.end))};
 const zoom=(f,at=1)=>{const a=V.end-V.n+V.n*at,n0=V.n;V.n*=f;V.n=Math.max(12,Math.min(B.length,V.n));if(n0!==V.n)V.end=a+V.n*(1-at);fit();plan()};
@@ -156,7 +160,7 @@ function draw(){
   if(!B.length)reset();fit();
   const e=Math.round(V.end),a=Math.max(0,Math.round(V.end-V.n)),v=B.slice(a,e),n=v.length,pw=W-AX,bw=pw/n,pt=18,pb=22,x=i=>(i+.5)*bw;
   let lo=Math.min(...v.map(b=>b.l)),hi=Math.max(...v.map(b=>b.h));const L=c.line,span=hi-lo||1,inL=L&&L>lo-span*.35&&L<hi+span*.35;
-  const rlo=lo,rhi=hi;if(inL){lo=Math.min(lo,L);hi=Math.max(hi,L)}const pad=(hi-lo||1)*.04;lo-=pad;hi+=pad;
+  const rlo=lo,rhi=hi;if(ix==='^KS11'&&D.pbr){const z=pbl(v[n-1].t);if(z!==null&&z<lo&&z>=lo*.82)lo=z}if(inL){lo=Math.min(lo,L);hi=Math.max(hi,L)}const pad=(hi-lo||1)*.04;lo-=pad;hi+=pad;
   const y=p=>pt+(hi-p)/(hi-lo)*(H-pt-pb);let g='';
   const raw=(hi-lo)/4,mg=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(m=>m*mg).find(m=>m>=raw)||mg*10;
   for(let p=Math.ceil(lo/st)*st;p<=hi;p+=st)g+=`<line x1="0" x2="${pw}" y1="${y(p)}" y2="${y(p)}" stroke="#e6e9ed"/><text x="${W}" y="${y(p)+4}" fill="#5b636e" text-anchor="end">${num(p)}</text>`;
@@ -169,6 +173,13 @@ function draw(){
   MA.forEach(([m,col])=>{if(off.includes(m))return;let d='';v.forEach((b,i)=>{const p=b['m'+m];if(p!==null)d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(p).toFixed(1)});if(d)g+=`<path d="${d}" stroke="${col}"/>`});g+='</g>';
   if(inL)g+=`<line x1="0" x2="${pw}" y1="${y(L)}" y2="${y(L)}" stroke="#e8590c" stroke-width="1.5" stroke-dasharray="5 4"/><text x="3" y="${y(L)-5}" fill="#e8590c" paint-order="stroke" stroke="#fff" stroke-width="3">매수선 ${num(L)}</text>`;
   else if(L)g+=`<text x="3" y="${L>hi?12:H-pb-5}" fill="#e8590c" paint-order="stroke" stroke="#fff" stroke-width="3">매수선 ${num(L)} ${L>hi?'↑':'↓'}</text>`;
+  /* 코스피 PBR 0.9 선 : 그때그때의 순자산 기준이라 계단 모양 */
+  const PB=ix==='^KS11'&&D.pbr;
+  if(PB){let pd='',on=0;v.forEach((b,i)=>{const z=pbl(b.t);if(z===null){on=0;return}pd+=(on?'L':'M')+(x(i)-bw/2).toFixed(1)+' '+y(z).toFixed(1)+'L'+(x(i)+bw/2).toFixed(1)+' '+y(z).toFixed(1);on=1});
+    if(pd)g+=`<path d="${pd}" clip-path="url(#cp)" fill="none" stroke="#8a2be2" stroke-width="2" stroke-dasharray="8 3 2 3"/>`;
+    const z=pbl(v[n-1].t);if(z!==null){const vis=z>lo&&z<hi;const lw=!vis&&v.reduce((m,b,i)=>b.l<v[m].l?i:m,0)>=n/2;g+=`<text x="${lw?3:pw-3}" y="${vis?Math.min(H-pb-4,y(z)+14):H-pb-4}" text-anchor="${lw?'start':'end'}" fill="#8a2be2" paint-order="stroke" stroke="#fff" stroke-width="3">PBR ${PB.cut} 강력매수 ${num(z)}${vis?'':z<lo?' ↓':' ↑'}</text>`}}
+  /* 매수선에 처음 닿은 봉 */
+  if(c.hit&&!B.line){const i=v.findIndex((b,j)=>b.t>=c.hit&&(!j?a===0||B[a-1].t<c.hit:v[j-1].t<c.hit));if(i>=0){const X=x(i),Y=Math.max(pt+14,y(v[i].h)-11);g+=`<circle cx="${X}" cy="${Y}" r="6.5" fill="#ffd60a" stroke="#15181d" stroke-width="1.5"/><text x="${X}" y="${Y-11}" text-anchor="middle" fill="#b8860b" paint-order="stroke" stroke="#fff" stroke-width="3">매수</text>`}}
   const mark=(p,i,up)=>{const X=x(i),an=X<62?'start':X>pw-62?'end':'middle';g+=`<text x="${X}" y="${up?y(p)-5:y(p)+14}" fill="#15181d" text-anchor="${an}" paint-order="stroke" stroke="#fff" stroke-width="3">${num(p)}</text>`};
   mark(rhi,v.findIndex(b=>b.h===rhi),1);mark(rlo,v.findIndex(b=>b.l===rlo),0);
   const lb=B[B.length-1];if(e===B.length)g+=`<rect x="${pw+1}" y="${y(lb.c)-10}" width="${AX-1}" height="20" rx="3" fill="${k.p>=0?'#e5383b':'#2f6fd6'}"/><text x="${W-3}" y="${y(lb.c)+4.500}" fill="#fff" text-anchor="end">${num(lb.c)}</text>`;
@@ -181,6 +192,28 @@ function draw(){
   $('qv').textContent=num(k.v,2);$('qp').innerHTML=`<span class="${cls(k.p)}">${k.p>0?'▲':k.p<0?'▼':''} ${num(Math.abs(k.c),2)} (${pct(k.p)})</span>`;
   const pk=`최고점 ${num(c.peak)}(${md(c.pd)})보다 <b>${num(Math.abs(c.from),1)}% 아래</b>`;
   $('rule').innerHTML=L?`${pk}. 내 매수선 ${num(L)}${k.v<=L?`보다 낮아 <b>매수 구간</b>입니다.`:`까지 <b>${num((k.v/L-1)*100,1)}%</b> 남았습니다.`}`:pk+`. ${k.y||2026}년 들어 ${pct(k.ytd,1)}입니다.`;
+}
+const ZN=[[12,'극안정','지나친 낙관이라 급등에 대비할 때','#1b5fd0'],[20,'안정','평온한 시장','#0a9a3c'],[30,'불안','변동성이 커지는 경계 구간','#c76a00'],[1e9,'공포','투매 구간, 분할매수 기회가 많았던 자리','#d3202f']],zone=v=>v<=12?ZN[0]:v<=20?ZN[1]:v<30?ZN[2]:ZN[3];
+function signals(){
+  const S=[],C=D.cards,row=(t,tag,k,d)=>S.push(`<div class="sg"><b>${t}</b><em class="${k}">${tag}</em><small>${d}</small></div>`),dt=t=>`${t.slice(0,2)}.${+t.slice(2,4)}.${+t.slice(4)}`;
+  for(const[k,n,p]of[['^KS11','코스피',30],['^KQ11','코스닥',40]]){const c=D.ch[k],v=C[k].v,on=v<=c.line,h=c.hit;
+    row(`${n} 고점 대비 −${p}%`,on?'매수 구간':h?'매수선 위로 회복':'대기',on?'b':'',`고점 ${num(c.peak)}에서 ${num(Math.abs(c.from),1)}% 하락, 매수선 ${num(c.line)}${on?`보다 ${num((1-v/c.line)*100,1)}% 아래`:`까지 ${num((1-c.line/v)*100,1)}%`}${h?`, 첫 도달 ${dt(h)}`:''}`)}
+  const q=D.pbr;if(q){const on=q.v<=q.cut;row(`코스피 PBR ${q.cut} 이하`,on?'강력 매수':'대기',on?'p':'',`현재 ${num(q.v,2)}배(추정), 강력 매수선 ${num(q.line)}${on?'보다 아래':`까지 ${num((1-q.line/C['^KS11'].v)*100,1)}% 더 하락 필요`}`);
+    $('strong').hidden=!on;if(on)$('strong').innerHTML=`강력 매수 신호, 코스피 PBR ${num(q.v,2)}<small>PBR ${q.cut} 선은 코스피 ${num(q.line)}입니다.</small>`}
+  const x=C['^VIX'],z=zone(x.v);row('공포지수 VIX',`${z[1]} ${num(x.v,1)}`,x.v>=30?'b':'',`${z[2]}. 30 이상 공포, 20 이하 안정`);
+  const f=C['KRW=X'],b=f.v<D.fx3.avg;row('원/달러 3년 평균',b?'매수':'관망',b?'b':'',`현재 ${num(f.v,1)}, 평균 ${num(D.fx3.avg)}보다 ${num(Math.abs(f.v/D.fx3.avg-1)*100,1)}% ${b?'낮음':'높음'}`);
+  $('sig').innerHTML=S.join('');
+}
+function vixdraw(){
+  const V0=D.vix,s=$('vix'),W=s.clientWidth,H=s.clientHeight,c=D.cards['^VIX'],z=zone(c.v);$('vz').textContent=`${num(c.v,1)} ${z[1]}`;$('vz').style.color=`color-mix(in srgb,${z[3]} 78%,var(--ink))`;
+  $('vn').textContent=(c.v<30?`공포(30)까지 ${num(30-c.v,1)} 남음. `:'공포 구간에 들어왔습니다. ')+(V0?`최근 1년 중 ${V0.pos}% 위치, 3년 평균 ${num(V0.avg,1)}.`:'');
+  if(!V0||!W)return;const a=V0.c,n=a.length,hi=Math.max(...a,35)*1.04,lo=Math.min(...a,11)*.92,x=i=>i/(n-1)*(W-8)+1,y=v=>12+(hi-v)/(hi-lo)*(H-34);
+  let g=`<rect x="0" width="${W}" y="${y(hi)}" height="${y(30)-y(hi)}" fill="#d3202f" opacity=".13"/><rect x="0" width="${W}" y="${y(20)}" height="${y(lo)-y(20)}" fill="#0a9a3c" opacity=".09"/><rect x="0" width="${W}" y="${y(12)}" height="${y(lo)-y(12)}" fill="#1b5fd0" opacity=".16"/>`;
+  for(const[v,t,k]of[[30,'공포 30','--up'],[20,'안정 20','--mut'],[12,'극안정 12','--dn']])g+=`<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(${k})" stroke-dasharray="5 4" stroke-width="1.300"/>`;
+  g+=`<polyline points="${a.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="1.700"/><circle cx="${x(n-1)}" cy="${y(a[n-1])}" r="4.500" fill="${z[3]}" stroke="var(--bg)" stroke-width="1.500"/>`;
+  for(const[v,t,k]of[[30,'공포 30','--up'],[20,'안정 20','--mut'],[12,'극안정 12','--dn']])g+=`<text x="2" y="${v===30?y(v)-4:y(v)+13}" fill="var(${k})" paint-order="stroke" stroke="var(--bg)" stroke-width="3">${t}</text>`;
+  let pm=V0.d[0].slice(0,4),lx=-99;V0.d.forEach((t,i)=>{const m=t.slice(0,4);if(m!==pm){pm=m;if(x(i)-lx>62&&x(i)>20&&x(i)<W-20){lx=x(i);g+=`<text x="${x(i)}" y="${H-5}" text-anchor="middle" fill="var(--mut)">${m.slice(0,2)}.${+m.slice(2)}</text>`}}});
+  s.innerHTML=g;
 }
 function stocks(){
   const N={rsB:'최근 3~12개월 동안 지수보다 얼마나 더 올랐는지 점수로 매긴 순위입니다. 오른쪽은 당일 등락률입니다.',rsA:'최근 21거래일 동안 지수보다 가파르고 꾸준하게 오른 순위입니다. 오른쪽은 당일 등락률입니다.',sur:`전일보다 거래량이 200% 이상인 ${D.surN}종목 가운데 배율이 큰 순서입니다.`,big:'시가총액 상위 종목의 종가와 등락률입니다.'};
@@ -204,7 +237,7 @@ function render(){
   const fx=C['KRW=X'],buy=fx.v<D.fx3.avg,kb=D.kb['10'],kd=kb[1][1]-kb[0][1],I=(n,v,x,t='')=>`<div><span>${n}${t}</span><b>${v}</b><i>${x}</i></div>`,ch=(k)=>P(C[k].p),bp=v=>v?`<span class="${cls(v)}">${v>0?'+':'−'}${num(Math.abs(v),2)}%p</span>`:'<span class="m">변동 없음</span>';
   $('ind').innerHTML=I('원/달러',num(fx.v,1),`<span class="m">3년 평균 ${num(D.fx3.avg)}</span>`,buy?'<em class="tag" style="font-style:normal">매수</em>':'<em class="tag h" style="font-style:normal">관망</em>')
    +I('미국 국채 10년',num(C['^TNX'].v,2)+'%',bp(C['^TNX'].c))+I('한국 국고채 10년',num(kb[1][1],2)+'%',bp(kd))+I('한국 기준금리',num(D.kr[1][1],2)+'%',`<span class="m">미국 ${num(D.fed.DFEDTARL[1],2)}~${num(D.fed.DFEDTARU[1],2)}%</span>`)
-   +I('VIX 공포지수',num(C['^VIX'].v,1),ch('^VIX'))+I('유가 WTI',num(C['CL=F'].v,2)+'달러',ch('CL=F'))+I('반도체 지수 SOX',num(C['^SOX'].v),ch('^SOX'))+I('금',num(C['GC=F'].v)+'달러',ch('GC=F'));
+   +I('VIX 공포지수',num(C['^VIX'].v,1),ch('^VIX'),`<em class="tag${C['^VIX'].v>=30?'':' h'}" style="font-style:normal">${zone(C['^VIX'].v)[1]}</em>`)+I('유가 WTI',num(C['CL=F'].v,2)+'달러',ch('CL=F'))+I('반도체 지수 SOX',num(C['^SOX'].v),ch('^SOX'))+I('금',num(C['GC=F'].v)+'달러',ch('GC=F'));
   const art=a=>`<li><a ${/^https:\/\//.test(a.u)?`href="${esc(a.u)}" target="_blank" rel="noopener noreferrer"`:''}>${esc(a.t)}<small>${esc(a.s)}${a.w?', '+when(a.w):''}</small></a></li>`;
   $('iss').innerHTML=D.iss.slice(0,4).map(art).join('');
   $('arts').innerHTML=D.iss.map(art).join('');
@@ -214,7 +247,7 @@ function render(){
   const up=D.cal.filter(e=>day(e.d)>=today);$('cal3').innerHTML=up.filter(e=>e.key).slice(0,3).map(calRow).join('');$('cals').innerHTML=up.map(calRow).join('');
   const b=D.br,t=b.up+b.dn+b.fl;$('br').innerHTML=`<i style="width:${b.up/t*100}%;background:var(--up)"></i><i style="width:${b.fl/t*100}%;background:var(--line)"></i><i style="width:${b.dn/t*100}%;background:var(--dn)"></i>`;
   $('brl').innerHTML=`<span class="up">상승 ${b.up}</span><span class="m">20일선 위 ${b.a20}%</span><span class="dn">하락 ${b.dn}</span>`;
-  seg('sk',[['rsB','상대강도'],['rsA','기울기'],['sur','거래량 급증'],['big','시총 상위']],sk,k=>{sk=k;stocks()});seg('tk',[['th','오늘'],['th3','3개월']],tk,k=>{tk=k;themes()});stocks();themes();draw();
+  seg('sk',[['rsB','상대강도'],['rsA','기울기'],['sur','거래량 급증'],['big','시총 상위']],sk,k=>{sk=k;stocks()});seg('tk',[['th','오늘'],['th3','3개월']],tk,k=>{tk=k;themes()});stocks();themes();signals();draw();vixdraw();
   $('stat').textContent=(D.at?`마지막 갱신 ${when(D.at)}. `:'')+(D.bad&&D.bad.length?`이번에 받지 못해 지난 자료를 보여 주는 항목: ${D.bad.join(', ')}. `:'')+'시세 출처: 한국거래소(FinanceData), 야후 파이낸스, FRED, 한국은행. 투자 참고용입니다.';
 }
 const sv=$('chart'),F=new Map();let g0=null;
@@ -235,7 +268,7 @@ $('zi').onclick=()=>zoom(1/1.5);$('zo').onclick=()=>zoom(1.5);
 const big=on=>{$('cbox').classList.toggle('big',on);$('bg').textContent=on?'닫기':'크게';$('bg').setAttribute('aria-pressed',on);document.body.style.overflow=on?'hidden':'';plan()};
 $('bg').onclick=()=>{if($('cbox').classList.contains('big'))history.back();else{history.pushState({big:1},'');big(true)}};
 addEventListener('popstate',()=>big(false));addEventListener('keydown',e=>{if(e.key==='Escape'&&$('cbox').classList.contains('big'))history.back()});
-new ResizeObserver(()=>{if(D)draw()}).observe(sv);
+const ro=new ResizeObserver(()=>{if(D){draw();vixdraw()}});ro.observe(sv);ro.observe($('vix'));
 show();
 let last=0;
 const load=()=>{last=Date.now();fetch('data.json?'+Math.floor(last/6e4)).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{if(D&&D.at===d.at)return;const y=scrollY;D=d;render();scrollTo(0,y)}).catch(()=>{if(!D)$('asof').textContent='자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'})};

@@ -47,6 +47,8 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 
 # 내 기준 (바꾸고 싶으면 여기만 고치면 됩니다)
 BUY_DROP = {"^KS11": 0.30, "^KQ11": 0.40}   # 직전 최고점에서 이만큼 내려오면 매수선
+STRONG_PBR = 0.9                             # 코스피 PBR 이 이 값 이하면 강력 매수
+VIX_LEVELS = [30, 20, 12]                    # 30 이상 공포 · 20 이하 안정 · 12 이하 극안정
 FX_YEARS = 3                                 # 환율 평균을 내는 기간(년)
 MIN_CAP = 3000                               # 상대강도에 넣을 최소 시가총액(억원)
 MIN_VALUE = 10                               # 최소 하루 평균 거래대금(억원)
@@ -285,9 +287,23 @@ def chart(s, drop=None, bars=None):
         h = pd.concat([b["High"], o, y], axis=1).max(axis=1)      # 고가 · 저가는 항상 몸통을 포함
         lo = pd.concat([b["Low"], o, y], axis=1).min(axis=1)
         r.update(o=[rnd(v, 1) for v in o], h=[rnd(v, 1) for v in h], l=[rnd(v, 1) for v in lo])
-    return {**r, "peak": rnd(s.max()),
+    line = s.max() * (1 - drop) if drop else None
+    hit = s[(s.index > s.idxmax()) & (s <= line)] if drop else []
+    return {**r, "hit": hit.index[0].strftime("%y%m%d") if len(hit) else None, "peak": rnd(s.max()),
             "pd": str(s.idxmax().date()), "from": rnd((s.iloc[-1] / s.max() - 1) * 100),
             "line": rnd(s.max() * (1 - drop), 1) if drop else None}
+
+
+def pbr(out):
+    """코스피 PBR 추정 = 코스피 ÷ 1주당 순자산(collector/pbr.json)"""
+    j = json.loads((Path(__file__).resolve().parent / "pbr.json").read_text(encoding="utf-8"))
+    b = {k: float(v) for k, v in sorted(j["bps"].items())}
+    last = float(list(b.values())[-1])
+    c = out["cards"]["^KS11"]
+    if not 500 < last < 50000:
+        raise RuntimeError("BPS 값 이상")
+    out["pbr"] = {"v": rnd(c["v"] / last), "d": c["d"], "bps": rnd(last), "line": rnd(last * STRONG_PBR), "cut": STRONG_PBR,
+                  "b": b, "ref": j.get("확인일", "")}
 
 
 # ===================================================================== 해외 · 환율
@@ -349,6 +365,10 @@ def world(out):
             out["cards"][sym] = new
             if sym in ("^GSPC", "^IXIC"):
                 out["ch"][sym] = chart(s, None, BARS.get(sym))
+            if sym == "^VIX":
+                y = s[s.index >= s.index[-1] - pd.DateOffset(years=1)]
+                out["vix"] = {"d": [t.strftime("%y%m%d") for t in y.index], "c": [rnd(v) for v in y], "avg": rnd(s.mean(), 1),
+                              "pos": int(round(float((y < s.iloc[-1]).mean()) * 100)), "lv": VIX_LEVELS}
             if sym == "KRW=X":
                 w = s[s.index >= s.index[-1] - pd.DateOffset(years=FX_YEARS)]
                 out["fx3"] = {"avg": rnd(w.mean(), 1), "hi": rnd(w.max()), "lo": rnd(w.min()), "from": str(w.index[0].date())}
@@ -611,6 +631,8 @@ def main():
             if name not in ("해외 지수·환율", "금리"):      # 이 둘은 받은 항목만 갱신 (나머지 항목은 지난 값 유지)
                 out = json.loads(snap)
     k = run("국내 종목", korea)
+    if "^KS11" in out["cards"]:
+        run("코스피 PBR", pbr)
     run("해외 지수·환율", world)
     run("금리", rates)
     run("테마", themes, k)
